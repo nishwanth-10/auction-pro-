@@ -34,7 +34,7 @@ sentry-sdk = "^2.20"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"
-pytest-asyncio = "^0.25"
+pytest-asyncio = ">=0.25,<1.5"
 pytest-cov = "^6.0"
 httpx = "^0.28"
 ruff = "^0.9"
