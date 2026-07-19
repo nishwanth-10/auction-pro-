@@ -1,0 +1,144 @@
+name: Deploy to Production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to deploy (leave empty for latest)"
+        required: false
+        type: string
+
+env:
+  APP_DIR: /home/deploy/app
+  DOCKER_COMPOSE_CMD: docker compose
+
+jobs:
+  deploy:
+    name: Deploy to EC2
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    outputs:
+      version: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate version tag
+        id: version
+        run: echo "tag=$(date +%Y%m%d-%H%M%S)" >> $GITHUB_OUTPUT
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        id: deploy
+        continue-on-error: true
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+
+            cd ${{ env.APP_DIR }}
+
+            # Tag current version for rollback
+            if [ -f docker-compose.yml ]; then
+              mkdir -p .rollback
+              cp docker-compose.yml ".rollback/docker-compose.${{ steps.version.outputs.tag }}.yml"
+              cp backend/.env ".rollback/env.${{ steps.version.outputs.tag }}"
+            fi
+
+            # Pull latest code
+            git pull origin main
+
+            # Build new images
+            ${{ env.DOCKER_COMPOSE_CMD }} build
+
+            # Backup database before migration
+            docker exec $(docker ps --filter "name=postgres" --format "{{.Names}}" | head -1) \
+              pg_dump -U postgres auction_platform | gzip > ".rollback/db.${{ steps.version.outputs.tag }}.sql.gz"
+
+            # Start all services
+            ${{ env.DOCKER_COMPOSE_CMD }} up -d
+
+            # Wait for backend to be ready
+            echo "Waiting for backend to start..."
+            sleep 10
+
+            # Run migrations
+            ${{ env.DOCKER_COMPOSE_CMD }} exec -T backend alembic upgrade head
+
+            # Health check
+            echo "Waiting for health check..."
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/health/live 2>/dev/null || echo "000")
+              READY=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/health/ready 2>/dev/null || echo "000")
+              if [ "$STATUS" = "200" ] && [ "$READY" = "200" ]; then
+                echo "Health check passed (attempt $i)"
+                break
+              fi
+              if [ "$i" = "10" ]; then
+                echo "Health check failed after 10 attempts"
+                exit 1
+              fi
+              sleep 5
+            done
+
+            # Clean up old images
+            docker image prune -f
+
+            echo "Deployment successful: ${{ steps.version.outputs.tag }}"
+
+      - name: Rollback on failure
+        if: steps.deploy.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            cd ${{ env.APP_DIR }}
+
+            # Find latest rollback snapshot
+            TAG=$(ls -t .rollback/docker-compose.*.yml 2>/dev/null | head -1 | sed 's/.*docker-compose.//' | sed 's/\.yml//')
+            if [ -z "$TAG" ]; then
+              echo "No rollback snapshot found"
+              exit 1
+            fi
+
+            echo "Rolling back to $TAG..."
+
+            # Restore previous docker-compose and env
+            cp ".rollback/docker-compose.$TAG.yml" docker-compose.yml
+            cp ".rollback/env.$TAG" backend/.env
+
+            # Rebuild and restart
+            ${{ env.DOCKER_COMPOSE_CMD }} build
+            ${{ env.DOCKER_COMPOSE_CMD }} up -d
+
+            # Downgrade database to previous migration
+            ${{ env.DOCKER_COMPOSE_CMD }} exec -T backend alembic downgrade -1 || true
+
+            echo "Rollback to $TAG complete"
+
+      - name: Notify failure
+        if: failure()
+        uses: slackapi/slack-github-action@v2.0.0
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            {
+              "text": "❌ Deployment failed: ${{ github.repository }}@${{ github.sha }}",
+              "blocks": [
+                { "type": "section", "text": { "type": "mrkdwn", "text": "*Deployment Failed*" } },
+                { "type": "section", "text": { "type": "mrkdwn", "text": "Repo: ${{ github.repository }}\nCommit: ${{ github.sha }}\nActor: ${{ github.actor }}" } }
+              ]
+            }
+        continue-on-error: true

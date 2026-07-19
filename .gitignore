@@ -1,0 +1,29 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.env
+*.env.local
+.venv/
+venv/
+*.sqlite3
+
+node_modules/
+.next/
+out/
+
+uploads/
+
+.DS_Store
+Thumbs.db
+
+*.log
+
+# Firebase service account key (contains private key)
+backend/*firebase*.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

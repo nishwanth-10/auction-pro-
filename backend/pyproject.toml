@@ -1,0 +1,60 @@
+[tool.poetry]
+name = "auction-platform-backend"
+version = "0.1.0"
+description = "Production online auction platform backend"
+authors = []
+package-mode = false
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = "^0.115"
+uvicorn = { version = "^0.34", extras = ["standard"] }
+sqlalchemy = "^2.0"
+asyncpg = "^0.30"
+alembic = "^1.14"
+pydantic = "^2.10"
+pydantic-settings = "^2.7"
+passlib = { version = "^1.7", extras = ["argon2"] }
+python-jose = { version = "^3.3", extras = ["cryptography"] }
+python-multipart = "^0.0"
+httpx = "^0.28"
+pytz = "^2024"
+python-dotenv = "^1.0"
+bcrypt = "^4.2"
+email-validator = "^2.2"
+stripe = "^11.4"
+boto3 = "^1.36"
+pillow = "^11.1"
+python-slugify = "^8.0"
+tenacity = "^9.0"
+firebase-admin = "^6.6"
+redis = "^5.2"
+sentry-sdk = "^2.20"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.25"
+pytest-cov = "^6.0"
+httpx = "^0.28"
+ruff = "^0.9"
+mypy = "^1.14"
+pytest-mock = "^3.14"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+ignore = ["N818"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true

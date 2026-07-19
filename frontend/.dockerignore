@@ -1,0 +1,12 @@
+.env
+.env.local
+.env.local.example
+node_modules/
+.next/
+.git
+__pycache__
+*.md
+*.tsbuildinfo
+vitest.config.ts
+vitest.setup.ts
+.eslintrc.json
