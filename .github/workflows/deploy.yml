@@ -34,7 +34,7 @@ jobs:
         run: echo "tag=$(date +%Y%m%d-%H%M%S)" >> $GITHUB_OUTPUT
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         id: deploy
         continue-on-error: true
         with:
@@ -96,7 +96,7 @@ jobs:
 
       - name: Rollback on failure
         if: steps.deploy.outcome == 'failure'
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
